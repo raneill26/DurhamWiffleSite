@@ -114,6 +114,11 @@ p:last-child{margin-bottom:0}
   letter-spacing:.13em;text-transform:uppercase;padding:4px 10px;border-radius:100px}
 .pill-league{border:1px solid var(--line-2);color:var(--text-mute);background:#fff}
 .pill-final{background:var(--paper);color:var(--text-mute);border:1px solid var(--line)}
+/* Rainout: a washed-out game is stored 0-0 but must not count as a tie */
+.pill-rainout{background:#E8F1FB;color:#1B4F82;border:1px solid #C4DBF2}
+.rain-row{display:flex;align-items:center;gap:8px;margin-top:8px;
+  font-size:.82rem;color:var(--text-soft);cursor:pointer;line-height:1.4}
+.rain-row input{width:16px;height:16px;flex-shrink:0;accent-color:var(--clay);margin:0}
 .pill-outline{border:1px solid var(--line-2);color:var(--text-soft)}
 .section-dark .pill-outline,.hero .pill-outline{border-color:var(--navy-line);color:var(--on-dark-soft)}
 .pill-gold{background:var(--gold);color:#2A1E05}

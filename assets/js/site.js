@@ -180,7 +180,9 @@
     return '<article class="game-card'+(opts.compact?' gc-compact':'')+'">'+
       '<div class="gc-meta">'+
         '<span class="gc-time">'+esc(game.time)+'</span>'+
-        (res?'<span class="pill pill-final">Final</span>':'')+
+        (game.status==='rainout'
+          ? '<span class="pill pill-rainout">Rainout</span>'
+          : (res?'<span class="pill pill-final">Final</span>':''))+
         '<span class="spacer"></span>'+
         '<span class="gc-venue">'+ICONS.pin+esc(game.venue)+'</span>'+
       '</div>'+
