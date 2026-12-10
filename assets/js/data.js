@@ -131,8 +131,39 @@
   var SCHEDULE = buildSchedule();
 
   /* Fixtures and scores from the database replace the built-in list. */
+  /* Merge the season's teams from the database over the hardcoded list.
+     Two things this fixes: an uploaded logo wins over the built-in colour
+     crest, and a rolled-over season (whose team ids gained a season suffix)
+     still finds its teams, where before every lookup fell through to the id. */
+  function loadTeams(season) {
+    if (!global.DSAPI || !global.DSAPI.configured() || !global.DSAPI.teams) {
+      return Promise.resolve(false);
+    }
+    return global.DSAPI.teams(season).then(function (rows) {
+      if (!rows || !rows.length) return false;
+      rows.forEach(function (r) {
+        var t = byId[r.id];
+        if (!t) {
+          /* A team the database knows about and data.js does not. Inherit the
+             crest colour from the base id when this is a copied season. */
+          var base = byId[r.id.replace(/-[^-]+-[^-]+$/, '')] || {};
+          t = { id: r.id, name: r.name, short: base.short || r.name,
+                color: base.color, logo: base.logo };
+          byId[r.id] = t;
+          TEAMS.push(t);
+        }
+        if (r.name) t.name = r.name;
+        if (r.logo_url) t.logo = r.logo_url;   // uploaded logo wins
+      });
+      return true;
+    }).catch(function () { return false; });
+  }
+
   function loadSchedule(season) {
     if (!global.DSAPI || !global.DSAPI.configured()) return Promise.resolve(false);
+    /* Teams first: the schedule and standings render names and crests, so the
+       merge has to be in place before they draw. */
+    return loadTeams(season).then(function () {
     return global.DSAPI.listGames(season || SEASON.id).then(function (rows) {
       if (!rows || !rows.length) return false;
       var byDate = {}, order = [];
@@ -156,6 +187,7 @@
       });
       return true;
     }).catch(function () { return false; });
+    });
   }
 
   function teamGames(teamId) {
@@ -253,6 +285,7 @@
     get SCHEDULE(){ return SCHEDULE; },
     get RESULTS(){ return RESULTS; },
     loadSchedule: loadSchedule,
+    loadTeams: loadTeams,
     teamGames: teamGames,
     computeStandings: computeStandings,
     ranked: ranked,
