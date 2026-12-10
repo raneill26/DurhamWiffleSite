@@ -9,6 +9,10 @@
 
   function configured() { return !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY); }
 
+  /* Which league this site is. Every season call carries it so this site and
+     the softball one never see or disturb each other's seasons. */
+  function sport() { return cfg.SPORT || 'wiffle'; }
+
   function rpc(fn, args) {
     if (!configured()) return Promise.reject(new Error('NOT_CONFIGURED'));
     return fetch(cfg.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/rpc/' + fn, {
@@ -122,7 +126,13 @@
     },
     deleteChampion: function (id) { return rpc('admin_delete_champion', { p_token: adminToken(), p_id: id }); },
 
-    listSeasons: function () { return rpc('list_seasons', {}); },
+    listSeasons: function () { return rpc('list_seasons', { p_sport: sport() }); },
+
+    /* Wiffle teams are colours, not charities, so they are added by name. */
+    addTeamByName: function (season, name, league) {
+      return rpc('admin_add_team', { p_token: adminToken(), p_season: season || cfg.CURRENT_SEASON,
+        p_name: name, p_league: league || 'A' });
+    },
 
     /* ---- settings ---- */
     getSettings: function () {
@@ -214,7 +224,7 @@
     newSeason: function (o) {
       return rpc('admin_new_season', { p_token: adminToken(), p_id: o.id, p_label: o.label,
         p_starts: o.starts_on || null, p_copy_teams: o.copy_teams !== false,
-        p_make_current: o.make_current !== false });
+        p_make_current: o.make_current !== false, p_sport: sport() });
     },
     setCurrentSeason: function (id) { return rpc('admin_set_current_season', { p_token: adminToken(), p_id: id }); },
     setTeamPasscode: function (teamId, code) {

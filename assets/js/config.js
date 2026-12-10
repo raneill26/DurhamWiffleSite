@@ -20,6 +20,10 @@ window.DS_CONFIG = {
   REGISTRATION_FEE_LABEL: 'Wiffle ball registration',
   DONATE_URL: 'https://paypal.me/plaync',
 
+  // Which league this site is. Scopes every season lookup, so this site and
+  // the softball one can share a Supabase project without colliding.
+  SPORT: 'wiffle',
+
   CURRENT_SEASON: '2026-wiffle',
   WAIVER_VERSION: 'wiffle-2026-v1'
 };
