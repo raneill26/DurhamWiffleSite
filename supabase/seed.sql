@@ -6,9 +6,14 @@
 -- table is not season-scoped, so they would show up on the softball site's
 -- Non-Profit Partners page. The wiffle site does not use organizations.
 
-insert into seasons (id,label,starts_on,is_current) values
-  ('2026-wiffle','2026 Season','2026-04-10',false)
-  on conflict (id) do update set label=excluded.label, starts_on=excluded.starts_on;
+-- `sport` must be set explicitly. It defaults to 'softball', so leaving it out
+-- would file the wiffle season under softball and put it back in the softball
+-- admin's Seasons tab. See supabase/sport_separation.sql in the softball repo.
+insert into seasons (id,label,starts_on,is_current,sport) values
+  ('2026-wiffle','2026 Season','2026-04-10',false,'wiffle')
+  on conflict (id) do update set label=excluded.label,
+                                 starts_on=excluded.starts_on,
+                                 sport=excluded.sport;
 
 -- teams.league is NOT NULL in the shared schema. The wiffle league has no
 -- divisions, so every team is filed as 'A' and the site never shows it.
