@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=w601430">
+<link rel="stylesheet" href="assets/css/site.css?v=w601431">
 </head>
 <body>
 <div data-header=""></div>
@@ -26,10 +26,10 @@
 </main>
 
 <div data-footer></div>
-<script src="assets/js/config.js?v=w601430"></script>
-<script src="assets/js/data.js?v=w601430"></script>
-<script src="assets/js/api.js?v=w601430"></script>
-<script src="assets/js/site.js?v=w601430"></script>
+<script src="assets/js/config.js?v=w601431"></script>
+<script src="assets/js/data.js?v=w601431"></script>
+<script src="assets/js/api.js?v=w601431"></script>
+<script src="assets/js/site.js?v=w601431"></script>
 <script>
 (function(){
   var root=document.getElementById('admin-root');
@@ -75,7 +75,7 @@
   function shell(){
     root.innerHTML=
       '<div class="admin-tabs">'+
-        ['registration','rosters','results','seasons','schedule','passcodes'].map(function(t){
+        ['registration','rosters','results','photos','seasons','schedule','passcodes'].map(function(t){
           return '<button data-tab="'+t+'" aria-selected="'+(t===tab)+'">'+t+'</button>';
         }).join('')+
         '<span style="margin-left:auto"></span>'+
@@ -90,7 +90,7 @@
       });
     });
     ({registration:registrationPanel,schedule:schedulePanel,results:resultsPanel,
-      rosters:rostersPanel,seasons:seasonsPanel,passcodes:passPanel})[tab]();
+      photos:photosPanel,rosters:rostersPanel,seasons:seasonsPanel,passcodes:passPanel})[tab]();
   }
 
   function panel(html){ setHTML('panel', html); }
@@ -102,9 +102,10 @@
       'choose files<input type="file" id="file" accept="image/*" multiple hidden></label></div>'+
       '<div id="up-msg" style="margin-top:14px"></div>'+
       '<p class="muted" style="font-size:.85rem;margin-top:14px">'+
-        '<strong>Placement</strong> is where a photo is shown: <em>gallery</em> on the Photos page, '+
-        '<em>home</em> in the homepage strip, <em>hero</em> as a page banner, <em>champions</em> on the '+
-        'Champions page. <strong>Sort</strong> orders them, lowest first.</p></div>'+
+        '<strong>Placement</strong> is where a photo is shown: <em>home</em> in the strip on the '+
+        'homepage, <em>hero</em> as the big banner behind a page header. Only placements this site '+
+        'actually renders are offered, so nothing can be set to a spot that does not exist. '+
+        '<strong>Sort</strong> orders them, lowest first.</p></div>'+
       '<h2 class="h-sm" style="margin:28px 0 14px">Photo library</h2><div id="plist">Loading…</div>');
 
     var dz=document.getElementById('dz'), input=document.getElementById('file');
@@ -118,8 +119,11 @@
       var out=document.getElementById('up-msg');
       out.innerHTML=msg('warn','Uploading '+list.length+' photo'+(list.length>1?'s':'')+'…');
       Promise.all(list.map(function(f){
-        return DSAPI.uploadPhoto(f).then(function(url){
-          return DSAPI.savePhoto({url:url,caption:f.name.replace(/\.[^.]+$/,''),season_id:null});
+        return Promise.all([DSAPI.uploadPhoto(f), DSAPI.season()]).then(function(both){
+          /* File it under the live season so it is findable later. Filing as
+             null used to leave every upload unfiled. */
+          return DSAPI.savePhoto({url:both[0],caption:f.name.replace(/\.[^.]+$/,''),
+            season_id:both[1],placement:'home'});
         });
       })).then(function(){ out.innerHTML=msg('ok','Uploaded.'); loadPhotos(); })
         .catch(function(e){ out.innerHTML=msg('err','Upload failed: '+DSUI.esc(e.message)); });
@@ -141,8 +145,8 @@
               'style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:4px;padding:7px 9px;font-size:.85rem">'+
             '<div style="display:flex;gap:6px;margin-top:6px">'+
               '<select data-place style="flex:1;border:1px solid var(--line);border-radius:4px;padding:7px 9px;font-size:.85rem">'+
-                ['gallery','home','hero','champions'].map(function(pl){
-                  return '<option value="'+pl+'"'+((p.placement||'gallery')===pl?' selected':'')+'>'+pl+'</option>';
+                ['home','hero'].map(function(pl){
+                  return '<option value="'+pl+'"'+((p.placement||'home')===pl?' selected':'')+'>'+pl+'</option>';
                 }).join('')+
               '</select>'+
               '<input type="number" data-sort value="'+(p.sort_order||0)+'" title="Sort order" '+
@@ -158,17 +162,17 @@
       host.querySelectorAll('.admin-item').forEach(function(row){
         var id=row.getAttribute('data-id');
         row.querySelector('[data-save]').addEventListener('click',function(){
-          this.textContent='Saving…';
+          var btn=this; btn.textContent='Saving…';
+          /* One call, placement included. Saving the row and then setting the
+             placement separately could half-apply and leave the photo in the
+             wrong place with no warning. */
           DSAPI.savePhoto({id:id,url:row.querySelector('img').src,
             caption:row.querySelector('[data-cap]').value,
             season_id:row.querySelector('[data-season]').value||null,
-            sort_order:parseInt(row.querySelector('[data-sort]').value,10)||0})
-            .then(function(){
-              return DSAPI.setPhotoPlacement(id, row.querySelector('[data-place]').value,
-                                             parseInt(row.querySelector('[data-sort]').value,10)||0);
-            })
-            .then(function(){ row.querySelector('[data-save]').textContent='Saved'; })
-            .catch(function(e){ alert('Could not save: '+e.message); });
+            sort_order:parseInt(row.querySelector('[data-sort]').value,10)||0,
+            placement:row.querySelector('[data-place]').value})
+            .then(function(){ btn.textContent='Saved'; })
+            .catch(function(e){ btn.textContent='Save'; alert('Could not save: '+e.message); });
         });
         row.querySelector('[data-del]').addEventListener('click',function(){
           if(!confirm('Delete this photo?')) return;
@@ -223,7 +227,7 @@
       '<div class="hint">Lowercase, no spaces. Used internally.</div></div>'+
       '<div class="field-row"><label for="slab">Display name</label><input type="text" id="slab" placeholder="2027 Spring"></div>'+
       '<div class="field-row"><label for="sdate">First game day</label><input type="text" id="sdate" placeholder="2027-03-14"></div>'+
-      '<div class="check-row"><input type="checkbox" id="scopy" checked><label for="scopy">Carry this season’s charities over as teams</label></div>'+
+      '<div class="check-row"><input type="checkbox" id="scopy" checked><label for="scopy">Carry this season’s teams over</label></div>'+
       '<div class="check-row"><input type="checkbox" id="scur" checked><label for="scur">Make it the live season straight away</label></div>'+
       '<button class="btn btn-primary" id="snew">Create season</button><div id="smsg" style="margin-top:12px"></div></div>'+
       '<h2 class="h-sm" style="margin:28px 0 14px">All seasons</h2><div id="slist">Loading…</div>');
@@ -245,21 +249,205 @@
     loadSeasons();
   }
   function loadSeasons(){
-    var host=document.getElementById('slist'); if(!host) return;
-    DSAPI.listSeasons().then(function(rows){
+    var host=document.getElementById('slist'); if(!host) return Promise.resolve();
+    return DSAPI.listSeasons().then(function(rows){
       host.innerHTML=rows.length?rows.map(function(s){
+        /* A season with no teams cannot be scheduled, so flag it here rather
+           than letting the Schedule tab render nothing and look broken. */
+        var bare = !s.team_count;
         return '<div class="admin-item" data-id="'+DSUI.esc(s.id)+'"><div></div>'+
-          '<div class="meta"><b>'+DSUI.esc(s.label)+(s.is_current?' <span class="pill pill-gold">Live</span>':'')+'</b>'+
-          '<span>'+DSUI.esc(s.id)+' · '+s.team_count+' teams'+(s.starts_on?' · opens '+s.starts_on:'')+'</span></div>'+
-          (s.is_current?'<div></div>':'<button class="btn btn-outline btn-sm" data-cur>Make live</button>')+'</div>';
+          '<div class="meta"><b>'+DSUI.esc(s.label)+
+            (s.is_current?' <span class="pill pill-gold">Live</span>':'')+
+            (bare?' <span class="pill pill-clay">No teams</span>':'')+'</b>'+
+          '<span>'+DSUI.esc(s.id)+' &middot; '+s.team_count+' teams'+
+            (s.starts_on?' &middot; opens '+s.starts_on:'')+'</span></div>'+
+          '<div style="display:flex;flex-direction:column;gap:6px">'+
+            '<button class="btn btn-outline btn-sm" data-teams>Teams</button>'+
+            (s.is_current?'':'<button class="btn btn-outline btn-sm" data-cur>Make live</button>')+
+            (s.is_current?'':'<button class="btn btn-outline btn-sm" data-delseason style="color:var(--loss)">Delete</button>')+
+          '</div></div>'+
+          '<div data-panel="'+DSUI.esc(s.id)+'" class="hide" style="margin:-4px 0 16px"></div>';
       }).join(''):'<p class="muted">No seasons yet.</p>';
+
       host.querySelectorAll('[data-cur]').forEach(function(b){
         b.addEventListener('click',function(){
-          DSAPI.setCurrentSeason(b.closest('.admin-item').getAttribute('data-id')).then(loadSeasons);
+          var was=b.textContent;
+          b.disabled=true; b.textContent='Working…';
+          DSAPI.setCurrentSeason(b.closest('.admin-item').getAttribute('data-id'))
+            /* The live season changed, so the cached team list is stale. */
+            .then(function(){ ST.loaded=false; return ensureTeams(true); })
+            .then(loadSeasons)
+            /* Without this the button silently did nothing on any error. */
+            .catch(function(e){
+              b.disabled=false; b.textContent=was;
+              alert('Could not make that season live: '+e.message);
+            });
+        });
+      });
+
+      host.querySelectorAll('[data-teams]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var id=b.closest('.admin-item').getAttribute('data-id');
+          var slot=host.querySelector('[data-panel="'+id+'"]');
+          if(!slot.classList.contains('hide')){ slot.classList.add('hide'); slot.innerHTML=''; return; }
+          slot.classList.remove('hide');
+          slot.innerHTML='<p class="muted">Loading teams…</p>';
+          drawSeasonTeams(slot, id);
+        });
+      });
+
+      host.querySelectorAll('[data-delseason]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var id=b.closest('.admin-item').getAttribute('data-id');
+          var slot=host.querySelector('[data-panel="'+id+'"]');
+          slot.classList.remove('hide');
+          slot.innerHTML='<p class="muted">Checking what that would remove…</p>';
+          drawSeasonDelete(slot, id);
         });
       });
     }).catch(function(e){ host.innerHTML=msg('err',DSUI.esc(e.message)); });
   }
+
+  /* ---------------- teams in a season ----------------
+     Wiffle teams are colours, not charities, so they are typed in by name
+     rather than picked from the organizations table the softball site uses.
+     The schedule grid and its opponent dropdown read this same list.        */
+  function drawSeasonTeams(slot, season){
+    DSAPI.seasonTeams(season).then(function(teams){
+      teams=teams||[];
+      slot.innerHTML=
+        '<div class="form-card">'+
+          '<h3 class="h-sm" style="margin-bottom:6px">Teams in '+DSUI.esc(season)+'</h3>'+
+          '<p class="muted" style="font-size:.86rem;margin-bottom:14px">'+teams.length+
+            ' team'+(teams.length===1?'':'s')+'. A season needs teams before anything can be '+
+            'scheduled, and the schedule grid builds its columns from this list.</p>'+
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+
+            '<input type="text" class="field" data-newteam placeholder="Team name, e.g. Red Hot Herrings" '+
+              'style="flex:1;min-width:240px">'+
+            '<button class="btn btn-primary btn-sm" data-add>Add team</button>'+
+          '</div>'+
+          '<div data-tlist style="margin-top:16px">'+
+            (teams.length?teams.map(function(t){
+              return '<div class="admin-item" data-team="'+DSUI.esc(t.id)+'"><div></div>'+
+                '<div class="meta"><b>'+DSUI.esc(t.name)+'</b>'+
+                '<span>'+DSUI.esc(t.id)+' &middot; '+t.game_count+' games &middot; '+
+                  t.player_count+' players'+(t.has_login?' &middot; passcode set':'')+'</span></div>'+
+                '<button class="btn btn-outline btn-sm" data-rm style="color:var(--loss)">Remove</button>'+
+              '</div>';
+            }).join(''):'<p class="muted">No teams in this season yet.</p>')+
+          '</div>'+
+          '<div data-tmsg style="margin-top:12px"></div>'+
+        '</div>';
+
+      var msgBox=slot.querySelector('[data-tmsg]');
+
+      /* loadSeasons() replaces the whole list, so the slot we were given is
+         detached afterwards. Re-find it before redrawing. */
+      function refresh(){
+        ST.loaded=false;
+        return loadSeasons().then(function(){
+          var fresh=document.querySelector('[data-panel="'+season+'"]');
+          if(!fresh) return;
+          fresh.classList.remove('hide');
+          drawSeasonTeams(fresh, season);
+        });
+      }
+
+      var input=slot.querySelector('[data-newteam]');
+      var addBtn=slot.querySelector('[data-add]');
+      function add(){
+        var name=input.value.trim();
+        if(name.length<2) return msgBox.innerHTML=msg('err','Give the team a name.');
+        addBtn.disabled=true; addBtn.textContent='Adding…';
+        /* Every wiffle team is filed as league A: the schema requires a value
+           and this league has no divisions, so the site never shows it. */
+        DSAPI.addTeamByName(season, name, 'A')
+          .then(refresh)
+          .catch(function(e){
+            addBtn.disabled=false; addBtn.textContent='Add team';
+            msgBox.innerHTML=msg('err',DSUI.esc(e.message));
+          });
+      }
+      addBtn.addEventListener('click',add);
+      input.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); add(); } });
+
+      slot.querySelectorAll('[data-rm]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var row=b.closest('[data-team]');
+          var id=row.getAttribute('data-team');
+          var games=parseInt((row.textContent.match(/(\d+) games/)||[0,0])[1],10);
+          var warn = games
+            ? 'Remove this team and delete its '+games+' scheduled games?'
+            : 'Remove this team from the season?';
+          if(!confirm(warn)) return;
+          DSAPI.removeSeasonTeam(id, games>0)
+            .then(refresh)
+            .catch(function(e){ msgBox.innerHTML=msg('err',DSUI.esc(e.message)); });
+        });
+      });
+    }).catch(function(e){
+      slot.innerHTML=msg('err','Could not load the season teams: '+DSUI.esc(e.message)+
+        '. If this says the function does not exist, run <code>supabase/season_teams.sql</code> '+
+        'and <code>supabase/sport_separation.sql</code> from the softball repo.');
+    });
+  }
+
+  /* ---------------- delete a season ----------------
+     The cascade reaches a long way, so the owner sees the real counts before
+     typing the season id to confirm. The server checks the typed id too.   */
+  function drawSeasonDelete(slot, season){
+    DSAPI.seasonImpact(season).then(function(rows){
+      var i=(rows&&rows[0])||{};
+      slot.innerHTML=
+        '<div class="form-card" style="border-color:#E8C9C5">'+
+          '<h3 class="h-sm" style="margin-bottom:8px">Delete '+DSUI.esc(season)+'</h3>'+
+          '<p class="muted" style="font-size:.88rem;margin-bottom:12px">This permanently removes:</p>'+
+          '<div class="stat-strip" style="margin-bottom:14px">'+
+            '<div class="stat"><b>'+(i.teams||0)+'</b><span>Teams</span></div>'+
+            '<div class="stat"><b>'+(i.games||0)+'</b><span>Games</span></div>'+
+            '<div class="stat"><b>'+(i.played||0)+'</b><span>With scores</span></div>'+
+            '<div class="stat"><b>'+(i.players||0)+'</b><span>Players</span></div>'+
+            '<div class="stat"><b>'+(i.waivers||0)+'</b><span>Waivers</span></div>'+
+          '</div>'+
+          (i.played ? msg('warn','<strong>'+i.played+' games have recorded scores.</strong> '+
+            'Deleting the season destroys those results and anything computed from them.') : '')+
+          '<p class="muted" style="font-size:.86rem;margin-bottom:12px">Photos and champions survive: '+
+            'they keep the picture and the honour, just without a season attached.</p>'+
+          '<div class="field-row"><label>Type <code>'+DSUI.esc(season)+'</code> to confirm</label>'+
+            '<input type="text" data-conf autocomplete="off"></div>'+
+          '<div style="display:flex;gap:8px">'+
+            '<button class="btn btn-outline btn-sm" data-delgo style="color:var(--loss)">Delete season</button>'+
+            '<button class="btn btn-outline btn-sm" data-delno>Cancel</button>'+
+          '</div>'+
+          '<div data-delmsg style="margin-top:12px"></div>'+
+        '</div>';
+
+      slot.querySelector('[data-delno]').addEventListener('click',function(){
+        slot.classList.add('hide'); slot.innerHTML='';
+      });
+      slot.querySelector('[data-delgo]').addEventListener('click',function(){
+        var typed=slot.querySelector('[data-conf]').value.trim();
+        if(typed!==season){
+          return setHTML2(slot,'[data-delmsg]', msg('err','That does not match the season id.'));
+        }
+        var b=this; b.disabled=true; b.textContent='Deleting…';
+        DSAPI.deleteSeason(season, typed)
+          .then(function(){ ST.loaded=false; loadSeasons(); })
+          .catch(function(e){
+            b.disabled=false; b.textContent='Delete season';
+            setHTML2(slot,'[data-delmsg]', msg('err',DSUI.esc(e.message)));
+          });
+      });
+    }).catch(function(e){
+      slot.innerHTML=msg('err','Could not check that season: '+DSUI.esc(e.message)+
+        '. If this says the function does not exist, run <code>supabase/season_teams.sql</code> '+
+        'from the softball repo.');
+    });
+  }
+
+  /* setHTML targets an id; these panels are built per season, so they need a
+     scoped version. */
+  function setHTML2(root, sel, html){ var el=root.querySelector(sel); if(el) el.innerHTML=html; }
 
   /* ---------------- team passcodes ---------------- */
   function passPanel(){
@@ -601,104 +789,345 @@
       }).join('')+'</select>';
   }
 
+  /* ---------------- teams in the live season ----------------
+     data.js holds a hardcoded team list. A season rollover copies teams with
+     new ids, so anything reading DS.TEAMS is looking at the wrong season the
+     moment the owner rolls over. The database is the authority; data.js is
+     only the offline fallback and the source of the colour crests.          */
+  var ST = { season:null, list:[], byId:{}, loaded:false, fellBack:false };
+
+  /* A copied team keeps its original id with the season appended. Recovering
+     the base id is what lets a new season inherit the crest colours. */
+  function baseTeamId(id, season){
+    if(!season) return id;
+    var suffix='-'+season;
+    return (id.length>suffix.length && id.slice(-suffix.length)===suffix)
+      ? id.slice(0, -suffix.length) : id;
+  }
+
+  function ensureTeams(force){
+    if(ST.loaded && !force) return Promise.resolve(ST);
+    return Promise.all([DSAPI.season(), DSAPI.teams()]).then(function(both){
+      var season=both[0], rows=both[1]||[];
+      ST.season=season; ST.fellBack=false;
+      ST.list=rows.map(function(r){
+        var base=DS.byId[baseTeamId(r.id, season)];
+        return { id:r.id, name:r.name, league:r.league,
+                 short:(base&&base.short)||r.name,
+                 color:base&&base.color, logo:base&&base.logo };
+      }).sort(function(a,b){ return a.name.localeCompare(b.name); });
+      ST.byId={}; ST.list.forEach(function(t){ ST.byId[t.id]=t; });
+      ST.loaded=true;
+      return ST;
+    }).catch(function(e){
+      if(window.console) console.warn('Season teams lookup failed, using data.js:', e.message);
+      ST.season=DSAPI.seasonNow&&DSAPI.seasonNow();
+      ST.list=DS.TEAMS.slice().sort(function(a,b){ return a.name.localeCompare(b.name); });
+      ST.byId={}; ST.list.forEach(function(t){ ST.byId[t.id]=t; });
+      ST.loaded=true; ST.fellBack=true;
+      return ST;
+    });
+  }
+
+  function teamName(id){
+    if(ST.byId[id]) return ST.byId[id].short;
+    if(DS.byId[id]) return DS.byId[id].short;
+    var b=DS.byId[baseTeamId(id, ST.season)];
+    return (b&&b.short)||id;
+  }
+
   /* ---------------- schedule ---------------- */
   function teamOptions(sel){
-    return DS.TEAMS.slice().sort(function(a,b){return a.name.localeCompare(b.name);})
-      .map(function(t){return '<option value="'+t.id+'"'+(t.id===sel?' selected':'')+'>'+
-        DSUI.esc(t.name)+' ('+t.league+')</option>';}).join('');
+    var src=ST.list.length?ST.list:DS.TEAMS.slice().sort(function(a,b){return a.name.localeCompare(b.name);});
+    return src.map(function(t){return '<option value="'+t.id+'"'+(t.id===sel?' selected':'')+'>'+
+      DSUI.esc(t.name)+'</option>';}).join('');
   }
 
   function schedulePanel(){
-    panel('<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Generate a full season</h2>'+
+    /* Re-read on every visit: the live season may have changed on the Seasons
+       tab since this tab was last open. */
+    panel('<p class="muted">Loading the live season…</p>');
+    ensureTeams(true).then(drawSchedulePanel);
+  }
+
+  function drawSchedulePanel(){
+    var banner;
+    if(ST.fellBack){
+      banner=msg('warn','<strong>Could not reach the database.</strong> Showing the team list from '+
+        '<code>data.js</code>, which may not match the live season.');
+    } else if(!ST.list.length){
+      banner=msg('err','<strong>The live season ('+DSUI.esc(ST.season||'none')+') has no teams.</strong> '+
+        'Nothing can be scheduled until it does. Add teams on the Seasons tab.');
+    } else {
+      banner='<div class="legend" style="margin-bottom:18px"><span class="legend-item">'+
+        '<strong>Live season:</strong> '+DSUI.esc(ST.season)+'</span>'+
+        '<span class="legend-item">'+ST.list.length+' teams</span>'+
+        '<span class="legend-item muted">Everything on this tab applies to that season only.</span></div>';
+    }
+
+    panel(banner+
+      '<div class="form-card"><h2 class="h-sm" style="margin-bottom:6px">Generate a full season</h2>'+
       '<p class="muted" style="font-size:.9rem;margin-bottom:16px">Builds a round-robin slate for every '+
-      'team in the live season, You can also manually put in games below for rigging purposes. Any '+
-      'games still marked <em>scheduled</em> will not be affected. Finals and recorded scores left alone.</p>'+
+      'team in the live season. Every team plays every week, nobody gets a bye, and home games are '+
+      'spread evenly. Needs an <strong>even</strong> number of teams, or it will refuse rather than '+
+      'sit someone out. Replaces games still marked <em>scheduled</em>; anything with a recorded '+
+      'score is left alone.</p>'+
       '<div class="field-row"><label for="gdate">First game day</label><input type="date" id="gdate"></div>'+
-      '<div class="field-row"><label for="gweeks">Weeks</label><input type="text" id="gweeks" value="8"></div>'+
-      '<div class="field-row"><label for="gtime">First pitch</label><input type="text" id="gtime" value="09:10"></div>'+
-      '<div class="field-row"><label for="gslot">Minutes between games</label><input type="text" id="gslot" value="55"></div>'+
+      '<div class="field-row"><label for="gweeks">Weeks</label><input type="text" id="gweeks" value="10"></div>'+
+      '<div class="field-row"><label for="gtime">First pitch</label><input type="text" id="gtime" value="18:00"></div>'+
+      '<div class="field-row"><label for="gslot">Minutes between games</label><input type="text" id="gslot" value="45"></div>'+
       '<button class="btn btn-primary" id="ggen">Generate schedule</button>'+
       '<div id="gmsg" style="margin-top:12px"></div></div>'+
 
-      '<div class="form-card" style="margin-top:22px"><h2 class="h-sm" style="margin-bottom:14px">Add one game</h2>'+
-      '<div class="field-row"><label>Date</label><input type="date" id="ndate"></div>'+
-      '<div class="field-row"><label>Time (24h)</label><input type="text" id="ntime" placeholder="13:45"></div>'+
-      '<div class="field-row"><label>Home team</label><select class="field" id="nhome" style="width:100%">'+teamOptions()+'</select></div>'+
-      '<div class="field-row"><label>Away team</label><select class="field" id="naway" style="width:100%">'+teamOptions()+'</select></div>'+
-      '<button class="btn btn-outline" id="nadd">Add game</button>'+
-      '<div id="nmsg" style="margin-top:12px"></div></div>'+
-
-      '<h2 class="h-sm" style="margin:28px 0 14px">Current Game Schedule</h2><div id="glist">Loading…</div>');
+      '<h2 class="h-sm" style="margin:28px 0 6px">Current game slate</h2>'+
+      '<p class="muted" style="font-size:.88rem;margin-bottom:14px">Each cell is that team\'s game '+
+      'that week. Press <strong>+</strong> to add one: pick the opponent and the time, and use the '+
+      'Home/Away switch to say which side they are on. A game fills both teams\' cells, and a team '+
+      'already playing that week is kept out of the opponent list.</p>'+
+      '<div id="glist">Loading…</div>');
 
     document.getElementById('ggen').addEventListener('click',function(){
       var d=document.getElementById('gdate').value;
       if(!d) return setHTML('gmsg', msg('err','Pick a first game day.'));
       if(!confirm('Replace all scheduled games for the live season?')) return;
       this.disabled=true; this.textContent='Generating…';
-      DSAPI.generateSchedule({first_date:d,weeks:parseInt(document.getElementById('gweeks').value,10)||8,
-        first_time:document.getElementById('gtime').value||'09:10',
-        slot_minutes:parseInt(document.getElementById('gslot').value,10)||55})
+      DSAPI.generateSchedule({first_date:d,weeks:parseInt(document.getElementById('gweeks').value,10)||10,
+        first_time:document.getElementById('gtime').value||'18:00',
+        slot_minutes:parseInt(document.getElementById('gslot').value,10)||45})
         .then(function(n){ setHTML('gmsg', msg('ok',n+' games created.')); loadGames(); })
         .catch(function(e){ setHTML('gmsg', msg('err',DSUI.esc(e.message))); })
         .then(function(){ var b=document.getElementById('ggen'); if(b){b.disabled=false;b.textContent='Generate schedule';} });
     });
 
-    document.getElementById('nadd').addEventListener('click',function(){
-      var d=document.getElementById('ndate').value, t=document.getElementById('ntime').value.trim();
-      if(!d||!t) return setHTML('nmsg', msg('err','Date and time are both needed.'));
-      DSAPI.saveGame({game_date:d,game_time:t,
-        home_team:document.getElementById('nhome').value,
-        away_team:document.getElementById('naway').value})
-        .then(function(){ setHTML('nmsg', msg('ok','Added.')); loadGames(); })
-        .catch(function(e){ setHTML('nmsg', msg('err',DSUI.esc(e.message))); });
-    });
     loadGames();
   }
 
-  function gameRow(g){
-    var h=DS.byId[g.home_team], a=DS.byId[g.away_team];
-    return '<div class="admin-item" data-id="'+g.id+'"><div></div>'+
-      '<div class="meta"><b>'+DSUI.esc(a?a.short:g.away_team)+' at '+DSUI.esc(h?h.short:g.home_team)+'</b>'+
-      '<span>'+g.game_date+' · '+g.game_time.slice(0,5)+' · '+(g.league||'')+' League'+
-      (g.status!=='scheduled'?' · '+g.status:'')+
-      (g.home_score!=null?' · '+g.away_score+'-'+g.home_score:'')+'</span></div>'+
-      '<button class="btn btn-outline btn-sm" data-del style="color:var(--loss)">Delete</button></div>';
-  }
+  /* ---------------- schedule grid ----------------
+     Weeks down the side, teams across the top, one cell per team per week.
 
-  var gWeek='all';
+     A game belongs to TWO teams, so every game occupies two cells. Adding from
+     either side creates one game and both cells fill in. That is also why the
+     opponent dropdown hides teams already playing that week: without it you
+     could book a team twice on the same night from the other column.
+
+     Unlike softball there is only one league here, so one grid.             */
+
+  var SLOT_FALLBACK = ['18:00','18:45','19:30','20:15','21:00'];
+  var gExtraWeeks = [];
+
+  function timeSlots(rows){
+    var seen={};
+    rows.forEach(function(r){ if(r.game_time) seen[r.game_time.slice(0,5)]=1; });
+    var list=Object.keys(seen).sort();
+    return list.length ? list : SLOT_FALLBACK;
+  }
 
   function loadGames(){
     var host=document.getElementById('glist'); if(!host) return;
-    DSAPI.listGames().then(function(rows){
-      if(!rows.length){ setHTML('glist','<p class="muted">No games yet.</p>'); return; }
-      var wk=weeksFrom(rows), counts={};
-      rows.forEach(function(r){ counts[r.game_date]=(counts[r.game_date]||0)+1; });
-      if(gWeek!=='all' && !counts[gWeek]) gWeek='all';
-      var shown = gWeek==='all' ? rows : rows.filter(function(r){ return r.game_date===gWeek; });
+    DSAPI.listGames().then(function(rows){ drawGrid(host, rows||[]); })
+      .catch(function(e){ setHTML('glist', msg('err',DSUI.esc(e.message))); });
+  }
 
-      host.innerHTML =
-        '<div class="toolbar" style="margin-bottom:12px">'+weekPicker('gweek-sel',wk,gWeek,counts)+
-          '<span class="spacer"></span><span class="muted" style="font-size:.85rem">'+
-          shown.length+' of '+rows.length+' games</span></div>'+
-        (gWeek==='all'
-          ? wk.dates.map(function(dt){
-              var g=rows.filter(function(r){ return r.game_date===dt; });
-              return '<h3 class="h-sm" style="margin:20px 0 10px">Week '+wk.weekOf(dt)+' &middot; '+
-                     DSUI.fmtDate(dt,{weekday:'long',month:'long',day:'numeric'})+'</h3>'+
-                     g.map(gameRow).join('');
-            }).join('')
-          : shown.map(gameRow).join(''));
+  function drawGrid(host, rows){
+    var dates={};
+    rows.forEach(function(r){ dates[r.game_date]=1; });
+    gExtraWeeks.forEach(function(d){ dates[d]=1; });
+    var weeks=Object.keys(dates).sort();
 
-      var sel=document.getElementById('gweek-sel');
-      if(sel) sel.addEventListener('change',function(){ gWeek=this.value; loadGames(); });
+    var cell={};
+    rows.forEach(function(g){
+      cell[g.game_date+'|'+g.home_team]=g;
+      cell[g.game_date+'|'+g.away_team]=g;
+    });
+    var slots=timeSlots(rows);
 
-      host.querySelectorAll('[data-del]').forEach(function(b){
-        b.addEventListener('click',function(){
-          var id=b.closest('.admin-item').getAttribute('data-id');
-          if(confirm('Delete this game?')) DSAPI.deleteGame(id).then(loadGames);
-        });
+    var html=
+      '<div class="toolbar" style="margin-bottom:14px">'+
+        '<input type="date" class="field" id="gw-date" aria-label="Date of the week to add">'+
+        '<button class="btn btn-outline btn-sm" id="gw-add">Add a week</button>'+
+        '<span class="spacer"></span>'+
+        '<span class="muted" style="font-size:.85rem">'+rows.length+' games across '+
+        weeks.length+' week'+(weeks.length===1?'':'s')+'</span>'+
+      '</div>';
+
+    if(!weeks.length){
+      html+='<div class="champ-empty"><p class="muted">No weeks yet. Pick a date above and '+
+            '"Add a week" to start building a slate by hand, or generate a full season.</p></div>';
+      host.innerHTML=html; wireGridChrome(host); return;
+    }
+
+    if(!ST.list.length){
+      html+='<div class="champ-empty"><p class="muted"><strong>No teams in the live season'+
+        (ST.season?' ('+DSUI.esc(ST.season)+')':'')+', so there is nothing to draw a grid for.</strong><br>'+
+        'Open the <strong>Seasons</strong> tab, press <strong>Teams</strong> on this season, and add '+
+        'the teams playing this year.</p></div>';
+      host.innerHTML=html; wireGridChrome(host); return;
+    }
+
+    var teams=ST.list;
+    html+='<div class="table-wrap" style="margin-bottom:26px">'+
+      '<div class="table-head"><h3>'+DSUI.esc(ST.season||'Season')+'</h3>'+
+        '<span class="spacer"></span>'+
+        '<span class="muted" style="font-size:.82rem">'+teams.length+' teams</span>'+
+      '</div>'+
+      '<div class="table-scroll"><table class="sgrid">'+
+        '<thead><tr><th class="sgrid-corner">Week</th>'+
+          teams.map(function(t){
+            return '<th title="'+DSUI.esc(t.name)+'">'+DSUI.esc(t.short)+'</th>';
+          }).join('')+
+        '</tr></thead><tbody>'+
+        weeks.map(function(dt,i){
+          var wkGames=rows.filter(function(r){ return r.game_date===dt; });
+          return '<tr><th class="sgrid-wk">'+
+                 '<button class="sg-wkx" data-week="'+dt+'" title="Remove this week">&times;</button>'+
+                 'Week '+(i+1)+
+                 '<small>'+DSUI.fmtDate(dt,{month:'short',day:'numeric'})+
+                   (wkGames.length?' &middot; '+wkGames.length:'')+'</small></th>'+
+            teams.map(function(t){
+              var g=cell[dt+'|'+t.id];
+              if(g){
+                var home=g.home_team===t.id;
+                var opp=home?g.away_team:g.home_team;
+                var locked=g.home_score!=null||g.status==='rainout';
+                return '<td class="sgrid-cell '+(home?'is-home':'is-away')+'">'+
+                  '<div class="sg-game">'+
+                    '<span class="sg-ha">'+(home?'vs':'at')+'</span>'+
+                    '<span class="sg-opp">'+DSUI.esc(teamName(opp))+'</span>'+
+                    '<span class="sg-time">'+g.game_time.slice(0,5)+'</span>'+
+                    (locked
+                      ? '<span class="sg-lock" title="Has a result, delete it from the Results tab">&#9679;</span>'
+                      : '<button class="sg-x" data-del="'+g.id+'" title="Delete this game">&times;</button>')+
+                  '</div></td>';
+              }
+              return '<td class="sgrid-cell is-empty" data-slot="'+dt+'|'+t.id+'">'+
+                '<button class="sg-add" title="Add a game for '+DSUI.esc(t.short)+'">+</button></td>';
+            }).join('')+'</tr>';
+        }).join('')+
+      '</tbody></table></div></div>';
+
+    /* Anything the grid cannot show has to stay visible, or a stale game would
+       be impossible to delete. */
+    var orphans=rows.filter(function(g){ return !ST.byId[g.home_team] || !ST.byId[g.away_team]; });
+    if(orphans.length){
+      html+='<div class="form-card"><h3 class="h-sm" style="margin-bottom:6px">Not on the grid</h3>'+
+        '<p class="muted" style="font-size:.86rem;margin-bottom:12px">These games reference a team '+
+        'that is not in the live season, so they have no column. Usually left over from an older '+
+        'season.</p>'+
+        orphans.map(function(g){
+          return '<div class="admin-item"><div></div><div class="meta">'+
+            '<b>'+DSUI.esc(teamName(g.away_team))+' at '+DSUI.esc(teamName(g.home_team))+'</b>'+
+            '<span>'+g.game_date+' &middot; '+g.game_time.slice(0,5)+'</span>'+
+            '</div><button class="btn btn-outline btn-sm" data-del="'+g.id+'" '+
+            'style="color:var(--loss)">Delete</button></div>';
+        }).join('')+'</div>';
+    }
+
+    host.innerHTML=html;
+    wireGridChrome(host);
+
+    host.querySelectorAll('.sg-add').forEach(function(btn){
+      btn.addEventListener('click',function(){
+        var td=btn.closest('.sgrid-cell');
+        var parts=td.getAttribute('data-slot').split('|');
+        openCellEditor(td, parts[0], parts[1], rows, slots);
       });
-    }).catch(function(e){ setHTML('glist', msg('err',DSUI.esc(e.message))); });
+    });
+
+    /* A week is a date, so removing it removes every game on it. A week that
+       holds a result is refused rather than throwing a score away. */
+    host.querySelectorAll('[data-week]').forEach(function(b){
+      b.addEventListener('click',function(){
+        var dt=b.getAttribute('data-week');
+        var mine=rows.filter(function(r){ return r.game_date===dt; });
+        var scored=mine.filter(function(r){ return r.home_score!=null || r.status==='rainout'; });
+        if(scored.length){
+          return alert('That week has '+scored.length+' game'+(scored.length===1?'':'s')+
+            ' with a result. Clear those on the Results tab first, so a score is never thrown '+
+            'away by removing a week.');
+        }
+        if(mine.length && !confirm('Remove the week of '+dt+' and its '+mine.length+
+            ' scheduled game'+(mine.length===1?'':'s')+'?')) return;
+        var at=gExtraWeeks.indexOf(dt);
+        if(at>-1) gExtraWeeks.splice(at,1);
+        if(!mine.length) return loadGames();
+        b.disabled=true;
+        Promise.all(mine.map(function(g){ return DSAPI.deleteGame(g.id); }))
+          .then(loadGames)
+          .catch(function(e){ alert('Could not remove that week: '+e.message); loadGames(); });
+      });
+    });
+
+    host.querySelectorAll('[data-del]').forEach(function(b){
+      b.addEventListener('click',function(){
+        if(!confirm('Delete this game?')) return;
+        DSAPI.deleteGame(b.getAttribute('data-del')).then(loadGames)
+          .catch(function(e){ alert('Could not delete: '+e.message); });
+      });
+    });
+  }
+
+  function wireGridChrome(host){
+    var add=host.querySelector('#gw-add');
+    if(add) add.addEventListener('click',function(){
+      var d=host.querySelector('#gw-date').value;
+      if(!d) return alert('Pick a date first.');
+      if(gExtraWeeks.indexOf(d)===-1) gExtraWeeks.push(d);
+      loadGames();
+    });
+  }
+
+  /* Two dropdowns, opponent and time, plus a one-click Home/Away switch. */
+  function openCellEditor(td, date, teamId, rows, slots){
+    var busy={};
+    rows.forEach(function(g){
+      if(g.game_date===date){ busy[g.home_team]=1; busy[g.away_team]=1; }
+    });
+
+    var opponents=ST.list.filter(function(t){ return t.id!==teamId && !busy[t.id]; });
+
+    if(!opponents.length){
+      td.innerHTML='<div class="sg-none">Every other team already plays this week.</div>';
+      return;
+    }
+
+    td.classList.add('is-editing');
+    td.innerHTML=
+      '<div class="sg-edit">'+
+        '<button class="sg-ha-btn" data-ha="home" title="Click to switch">Home</button>'+
+        '<select data-opp aria-label="Opponent">'+
+          opponents.map(function(t){
+            return '<option value="'+t.id+'">'+DSUI.esc(t.short)+'</option>';
+          }).join('')+
+        '</select>'+
+        '<select data-time aria-label="First pitch">'+
+          slots.map(function(s){ return '<option value="'+s+'">'+s+'</option>'; }).join('')+
+        '</select>'+
+        '<div class="sg-edit-btns">'+
+          '<button class="sg-ok" data-ok>Add</button>'+
+          '<button class="sg-cancel" data-cancel>Cancel</button>'+
+        '</div>'+
+      '</div>';
+
+    var ha=td.querySelector('[data-ha]');
+    ha.addEventListener('click',function(){
+      var home=ha.getAttribute('data-ha')==='home';
+      ha.setAttribute('data-ha', home?'away':'home');
+      ha.textContent = home?'Away':'Home';
+    });
+
+    td.querySelector('[data-cancel]').addEventListener('click',loadGames);
+
+    td.querySelector('[data-ok]').addEventListener('click',function(){
+      var opp=td.querySelector('[data-opp]').value;
+      var tm =td.querySelector('[data-time]').value;
+      var home=ha.getAttribute('data-ha')==='home';
+      this.disabled=true; this.textContent='…';
+      DSAPI.saveGame({game_date:date, game_time:tm,
+          home_team: home?teamId:opp,
+          away_team: home?opp:teamId})
+        .then(loadGames)
+        .catch(function(e){ alert('Could not add that game: '+e.message); loadGames(); });
+    });
   }
 
   /* ---------------- results ---------------- */
