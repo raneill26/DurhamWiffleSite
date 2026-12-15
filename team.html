@@ -143,8 +143,8 @@
   function loginView(err){
     shell(
       (DSAPI.configured() ? '' :
-        '<div class="form-msg warn"><strong>Not connected yet.</strong> Attendance is built but needs '+
-        'Supabase configured before captains can log in. See SETUP.md.</div>')+
+        '<div class="form-msg warn"><strong>Attendance is not available right now.</strong> '+
+        'Please try again later, or get in touch if it stays this way.</div>')+
       (err ? '<div class="form-msg err">'+DSUI.esc(err)+'</div>' : '')+
       '<p class="muted" style="font-size:.95rem;margin-bottom:18px">'+
         'Enter the passcode for '+DSUI.esc(team.name)+' to log who is playing.</p>'+
